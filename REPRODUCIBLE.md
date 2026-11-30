@@ -123,8 +123,9 @@ docker compose logs -f <service>
 14. `vikunja`, `trillium`, `filebrowser` — tasks, notes, file management
     - `bookstack` is optional and not deployed in the live homelab (Trilium covers notes/docs). Deploy it the same way if you want a wiki.
 15. `Kiwix`, `BentoPDF`, `OmniTools` — optional standalone utilities
-16. `homarr` — dashboard on port **7575**; see [Intranet services → Homarr](#homarr-dashboard-7575) for the DB-mount trap, the PVE root-CA step and the service-side tweaks (arr `AllowedHosts`, Nextcloud `trusted_domains`) it depends on
-17. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
+16. `spiderfoot` — OSINT recon tool, LAN-only on **:5002**, built from source (see [Intranet services → SpiderFoot](#spiderfoot-5002))
+17. `homarr` — dashboard on port **7575**; see [Intranet services → Homarr](#homarr-dashboard-7575) for the DB-mount trap, the PVE root-CA step and the service-side tweaks (arr `AllowedHosts`, Nextcloud `trusted_domains`) it depends on
+18. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
 
 ### Portainer first run
 
@@ -226,6 +227,24 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
 - **Service-side tweaks for container-name access**: the *arr apps each need their own Docker name in `AllowedHosts` inside `~/arr/config/<app>/config.xml` (Sonarr's list literally allowed `radarr` instead of `sonarr`; Prowlarr's was empty), and Nextcloud needs the name in `trusted_domains` (`docker exec -u www-data nextcloud php occ config:system:set trusted_domains 2 --value=nextcloud`). Integration URLs use `http://sonarr:8989` style hostnames; Jellyseerr's API key is at `main.apiKey` in its `settings.json` (the top-level `apiKey` is `null`).
 - **Tile status pings** run from the Homarr container: local tiles ping container-name URLs (`http://beszel:8090`), because host-IP pings are blocked by the `DOCKER-USER` lockdown hairpin path for several published ports; the Cloudflare-exposed services ping their public `*.bobalhouse.co.in` URLs so their dot reflects the tunnel path. Any HTTP response counts as up.
 
+### SpiderFoot (5002)
+
+`spiderfoot/docker-compose.yml` — OSINT automation/recon (web UI). **LAN-only by decision, like Homarr**: the `homelab-lockdown` DOCKER-USER rules already restrict the published port to the LAN + VPN, and it must never be added to NPM or the tunnel (the open source UI has no authentication, and scan results / API keys are sensitive).
+
+- **Built from source, not pulled**: there is no maintained official Docker Hub image (`spiderfoot/spiderfoot` is gone). `src/` is a shallow clone of `https://github.com/smicallef/spiderfoot` pinned to `0f815a203afebf05c98b605dba5cf0475a0ee5fd` (master tip, 2023-11-05) — newer than the Apr-2022 v4.0 release, whose scrapers are stale. `src/` is gitignored.
+- **First deploy**:
+  ```bash
+  cd spiderfoot
+  git clone --depth 1 https://github.com/smicallef/spiderfoot.git src
+  git -C src checkout 0f815a203afebf05c98b605dba5cf0475a0ee5fd
+  docker compose up -d --build
+  ```
+- **Ports**: host **5002** → container 5001 (SpiderFoot's default 5001 is taken by kavita).
+- **Data**: named volume `spiderfoot_spiderfoot-data` (`/var/lib/docker/volumes/`) holds the SQLite DB with scans, settings and API keys. Matches upstream's compose convention; no bind mount (the image's non-root user avoids permission issues only with a volume).
+- **Updates are manual** (Watchtower cannot update locally built images): `cd src && git fetch --depth 1 origin master && git checkout <new-sha>`, then `docker compose up -d --build`; record the SHA in the compose comments.
+- **Optional auth**: the UI warns that authentication is disabled. To enable HTTP basic auth, put `username:password` lines in the volume's `passwd` file (`/var/lib/docker/volumes/spiderfoot_spiderfoot-data/_data/passwd`) and restart the container.
+- **Health**: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5002/` → `200`.
+
 ---
 
 ## Cloudflare / public access
@@ -289,3 +308,5 @@ Expose user-facing apps only. Keep admin tools (Portainer, the *arr apps, qBitto
 - **Root-owned folders:** Docker creates missing bind-mount folders as `root`. Images that run as a non-root user (e.g. Jellyseerr, Vikunja) then crash with `EACCES`/`permission denied`. Fix it once with
   `docker run --rm -v <host-folder>:/c alpine chown 1000:1000 /c` (use your `PUID:PGID`) and restart the container.
 - **Beszel agent:** add the host in Beszel (**Add System**, port `45876`), copy the public key and token into `BESZEL_AGENT_KEY` / `BESZEL_AGENT_TOKEN`, then `cd beszel && docker compose up -d`. Extra data drives are configured with the `*_DRIVE_*` variables.
+- **Beszel dial-out mode** (hub 0.21.2, verified 2026-11-24): with `KEY` + `TOKEN` + `HUB_URL` set, agents connect **to the hub** at `/api/beszel/agent-connect` and stream over that WebSocket — the hub never dials the agent. The agent's `:45876` SSH listener exists **only while it is disconnected**, so a "closed" probe on 45876 is normal and no inbound firewall rule is needed. The sole network requirement is agent → `http://192.168.1.4:8232`; a bare `curl` of that endpoint returning `400` means the path is healthy. An agent started before its **Add System** entry/token is saved logs one `401`, then retries every ~10 s. The hub persists stats to the system records about once a minute — judge health by ticking CPU values, not the status dot, which lags.
+- **Beszel second system `spark`** (192.168.1.15, VM on the same PVE host, deployed 2026-11-24): the agent runs **on that VM** with `HUB_URL: http://192.168.1.4:8232` (the hub's LAN-published port — `localhost` would point at the VM itself). The `.4` Watchtower cannot manage it (a Watchtower only sees its own host's Docker daemon), so spark runs its own **label-scoped** Watchtower: it updates only containers labeled `com.centurylinklabs.watchtower.enable=true`, at 15:30 (staggered from `.4`'s 15:00), reporting through the same alert inbox at `generic+http://192.168.1.4:7440/watchtower?template=json`.
