@@ -38,6 +38,7 @@ scrutiny/config/
 scrutiny/influxdb/
 forgejo/forgejo/
 Kiwix/data/
+spiderfoot/src/
 
 ### --- Backups / Archives ---
 *.zip

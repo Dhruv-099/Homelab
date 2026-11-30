@@ -48,6 +48,7 @@ It documents the architecture, services, and infrastructure used in the environm
 | Networking | Netbird | — (deployed separately, not tracked) | self-hosted WireGuard-based mesh VPN |
 | Networking | WARP | `warp/` | Cloudflare WARP SOCKS5 proxy for outbound traffic |
 | Utilities | OmniTools | `OmniTools/` | browser-based collection of everyday dev/file utilities |
+| OSINT | SpiderFoot | `spiderfoot/` | automated OSINT reconnaissance tool — web UI, built from official source, LAN-only |
 
 ---
 

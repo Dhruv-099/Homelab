@@ -1,0 +1,46 @@
+# SpiderFoot — open source OSINT automation / reconnaissance (web UI on :5002)
+#
+# LAN-only by decision (same call as Homarr): the host's homelab-lockdown
+# DOCKER-USER rules already restrict every published port to the LAN
+# (192.168.1.0/24) and the NetBird VPN (100.95.0.0/16). Never add this to
+# NPM or the Cloudflare tunnel — the open source UI has no built-in
+# authentication, and scan results / API keys are sensitive.
+#
+# Image: built from the official source. There is no maintained official
+# Docker Hub image (spiderfoot/spiderfoot is gone; third-party images are
+# unvetted for a tool that stores your API keys). src/ is a shallow clone of
+# https://github.com/smicallef/spiderfoot pinned to:
+#   0f815a203afebf05c98b605dba5cf0475a0ee5fd (2023-11-05, master tip)
+# The v4.0 "stable release" tag is from Apr 2022 — too stale for an OSINT
+# tool — so master is used instead (README's "development build" path).
+#
+# First deploy: git clone --depth 1 https://github.com/smicallef/spiderfoot.git src
+#   (then: cd src && git checkout 0f815a203afebf05c98b605dba5cf0475a0ee5fd)
+# Updates: cd src && git fetch --depth 1 origin master && git checkout <new-sha>
+#   then `docker compose up -d --build` and record the new SHA above.
+#   Watchtower cannot update locally built images, so updates are manual.
+#
+# Scan data lives in the named volume `spiderfoot_spiderfoot-data`
+# (/var/lib/docker/volumes/), matching upstream's compose convention.
+
+services:
+  spiderfoot:
+    build: ./src
+    image: spiderfoot:local
+    container_name: spiderfoot
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - spiderfoot-data:/var/lib/spiderfoot
+    ports:
+      - 5002:5001
+    networks:
+      - homelab
+
+volumes:
+  spiderfoot-data:
+
+networks:
+  homelab:
+    external: true
