@@ -125,7 +125,8 @@ docker compose logs -f <service>
 15. `Kiwix`, `BentoPDF`, `OmniTools` — optional standalone utilities
 16. `spiderfoot` — OSINT recon tool, LAN-only on **:5002**, built from source (see [Intranet services → SpiderFoot](#spiderfoot-5002))
 17. `homarr` — dashboard on port **7575**; see [Intranet services → Homarr](#homarr-dashboard-7575) for the DB-mount trap, the PVE root-CA step and the service-side tweaks (arr `AllowedHosts`, Nextcloud `trusted_domains`) it depends on
-18. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
+18. `portfolio` — personal site on the apex `bobalhouse.co.in` + `www`, built from the separate website repo (see [Portfolio](#portfolio-apex--www)); seed its DB before the first start
+19. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
 
 ### Portainer first run
 
@@ -262,15 +263,17 @@ Public traffic flows **Cloudflare → Cloudflare Tunnel → Nginx Proxy Manager 
    - Websockets: `ON`, Block Common Exploits: `ON`
 3. Leave the SSL tab empty and save.
 
+**Do not enable Force SSL here.** cloudflared reaches NPM over plain HTTP, and the default `trust_forwarded_proto=0` makes NPM treat even HTTPS visitors as HTTP — Force SSL then redirects every request to itself in a loop. Enforce HTTPS at the edge instead: **SSL/TLS → Edge Certificates → Always Use HTTPS = On**.
+
 ### Step 2: Publish the hostname on the tunnel
 
 **Dashboard-managed tunnel** (the tunnel's config lives in Cloudflare; this is what the live homelab uses):
 
-1. Open Cloudflare **Zero Trust** → **Networks** → **Tunnels** → your tunnel → **Public Hostname** → **Add a public hostname**.
-2. Set the subdomain and domain, Type `HTTP`, URL `localhost:80`.
-3. Save. Cloudflare creates the DNS record automatically.
+1. Open Cloudflare **Zero Trust** → **Networks** → **Tunnels** → your tunnel → **Routes** → **Add a route** → **Published application** (older UI: **Public Hostname** → **Add a public hostname**).
+2. Set the subdomain and domain (leave the subdomain **blank** for the apex), Type `HTTP`, URL `http://localhost:80`.
+3. Save. Cloudflare creates the DNS record automatically — a proxied CNAME to `<tunnel-id>.cfargotunnel.com`, flattened at the apex. If a stale proxied `A`/`AAAA` record exists at the same name, delete it first or the route will not get its record.
 
-In this mode `/etc/cloudflared/config.yml` ingress rules are **ignored**; only the dashboard list counts, and any other hostname gets a Cloudflare 404. `cloudflared tunnel route dns` creates the DNS record but not the public hostname, so it is not enough on its own.
+In this mode `/etc/cloudflared/config.yml` ingress rules are **ignored**; only the dashboard list counts, and any other hostname gets a Cloudflare 404. `cloudflared tunnel route dns` creates the DNS record but not the published-application entry, so it is not enough on its own. The apex and `www` need **two separate routes**.
 
 **Locally-managed tunnel** (alternative): add the hostname to `/etc/cloudflared/config.yml` before the catch-all, route DNS, and restart:
 
@@ -289,6 +292,28 @@ sudo systemctl restart cloudflared
 ### What to expose
 
 Expose user-facing apps only. Keep admin tools (Portainer, the *arr apps, qBittorrent, Filebrowser, Scrutiny, Beszel, the NPM admin UI) LAN-only and reach them remotely through the VPN (Netbird).
+
+### Portfolio (apex + www)
+
+The personal site is the only service on the **apex** domain: `https://bobalhouse.co.in` and `https://www.bobalhouse.co.in`.
+
+- **Source:** the app lives in its own repo at `/home/dhruv/website/dhruv-bobal-portfolio` (not in this repo). `portfolio/docker-compose.yml` builds `portfolio:local` from `${PORTFOLIO_SRC}` (default `../../website/dhruv-bobal-portfolio`), so there is one source of truth and no duplicate checkout.
+- **Env:** `PORTFOLIO_SECRET_KEY`, `PORTFOLIO_GOOGLE_CLIENT_ID`, `PORTFOLIO_GOOGLE_CLIENT_SECRET`, `PORTFOLIO_AUTHORIZED_EMAIL`, `PORTFOLIO_MEDIUM_USERNAME`, optional `PORTFOLIO_SRC` in the root `.env`. The compose file maps them to the app's unprefixed names and sets `HTTPS_ONLY=1`, `DATABASE_URL=sqlite:////data/portfolio.db`.
+- **First deploy:**
+
+  ```bash
+  ./scripts/link-env.sh
+  mkdir -p portfolio/data
+  cp /home/dhruv/website/dhruv-bobal-portfolio/portfolio.db portfolio/data/
+  cd portfolio && docker compose up -d --build
+  ```
+
+  The bind mount `./data:/data` keeps content edited through `/admin`; it is gitignored by `**/data/` and must be backed up separately.
+- **NPM:** proxy host for `bobalhouse.co.in` + `www.bobalhouse.co.in` → `http://portfolio:8000`. No host port is published. Force SSL stays off (see the loop warning above).
+- **Tunnel:** two dashboard **Published application** routes (apex and `www`), each `HTTP http://localhost:80`. The apex route creates the flattened CNAME and replaces any old proxied `A` record; MX/TXT/DKIM records are untouched.
+- **OAuth:** Google client in project `941416528251`; authorized redirect URIs are `https://bobalhouse.co.in/auth/google` and `https://www.bobalhouse.co.in/auth/google`. The app builds the URI from the request, so HTTPS enforcement at Cloudflare is required.
+- **Updates:** pull the website repo, then `cd portfolio && docker compose up -d --build`. Env-only changes need `docker compose up -d --force-recreate`; the DB volume is untouched.
+- **HTTPS:** Cloudflare **Always Use HTTPS = On** (zone-wide). Confirmed the app receives `X-Forwarded-Proto: https` and redirects to `https://…/auth/google`.
 
 ---
 

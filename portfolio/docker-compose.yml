@@ -1,0 +1,62 @@
+# Portfolio — personal site (FastAPI + SQLite), public at https://bobalhouse.co.in
+#
+# Traffic path: Cloudflare (TLS) -> tunnel "homelab" -> NPM (http :80) ->
+# http://portfolio:8000. No host port is published; NPM reaches the container
+# by name over the shared `homelab` network.
+#
+# Source stays in the separate website repo (single source of truth):
+# /home/dhruv/website/dhruv-bobal-portfolio, selected by PORTFOLIO_SRC in the
+# root .env (default below is relative to this folder).
+#
+# First deploy:
+#   ./scripts/link-env.sh                      # from the Homelab repo root
+#   mkdir -p portfolio/data
+#   cp /home/dhruv/website/dhruv-bobal-portfolio/portfolio.db portfolio/data/
+#   cd portfolio && docker compose up -d --build
+#
+# Updates: pull the website repo, then `docker compose up -d --build` here.
+# Runtime data (portfolio.db, edited via /admin) lives in ./data and is
+# gitignored via **/data/. Watchtower cannot pull this locally built image.
+#
+# Required keys in the root .env (namespaced to avoid collisions):
+#   PORTFOLIO_SECRET_KEY, PORTFOLIO_GOOGLE_CLIENT_ID,
+#   PORTFOLIO_GOOGLE_CLIENT_SECRET, PORTFOLIO_AUTHORIZED_EMAIL,
+#   PORTFOLIO_MEDIUM_USERNAME, optional PORTFOLIO_SRC.
+
+services:
+  portfolio:
+    build:
+      context: ${PORTFOLIO_SRC:-../../website/dhruv-bobal-portfolio}
+    image: portfolio:local
+    container_name: portfolio
+    restart: unless-stopped
+    # Same uid/gid as the host user so the bind-mounted SQLite DB is editable
+    # and backup-friendly without root.
+    user: "${PUID:-1000}:${PGID:-1000}"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      SECRET_KEY: ${PORTFOLIO_SECRET_KEY:?set PORTFOLIO_SECRET_KEY in the root .env}
+      GOOGLE_CLIENT_ID: ${PORTFOLIO_GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${PORTFOLIO_GOOGLE_CLIENT_SECRET:-}
+      AUTHORIZED_EMAIL: ${PORTFOLIO_AUTHORIZED_EMAIL:-dhruvb2603@gmail.com}
+      MEDIUM_USERNAME: ${PORTFOLIO_MEDIUM_USERNAME:-dhruvb2603}
+      DATABASE_URL: sqlite:////data/portfolio.db
+      HTTPS_ONLY: "1"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    labels:
+      # Locally built image — nothing for Watchtower to pull.
+      - "com.centurylinklabs.watchtower.enable=false"
+    networks:
+      - homelab
+
+networks:
+  homelab:
+    external: true

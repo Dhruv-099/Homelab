@@ -144,6 +144,17 @@ Decision (2026-11-20): **hold off** — nothing deployed, no folder in this repo
 
 ---
 
+## 5. Portfolio (bobalhouse.co.in)
+
+Live since 2026-12-14 at **https://bobalhouse.co.in** and **https://www.bobalhouse.co.in**.
+
+- **Source is outside this repo:** `/home/dhruv/website/dhruv-bobal-portfolio` (separate git repo, remote `origin` on GitHub). `portfolio/docker-compose.yml` only holds runtime config and builds `portfolio:local` from `${PORTFOLIO_SRC}` (default `../../website/dhruv-bobal-portfolio`). Update = pull that repo, then `cd portfolio && docker compose up -d --build`. Env changes need `up -d --force-recreate`.
+- **Data:** bind mount `portfolio/data:/data` → `portfolio/data/portfolio.db` (seeded once from the repo's copy). It holds all `/admin` edits and is gitignored by `**/data/`; back it up separately. Runs as uid/gid 1000 so the DB stays editable without root.
+- **Watchtower:** locally built image, so the container carries `com.centurylinklabs.watchtower.enable=false`.
+- **Routing:** Cloudflare → tunnel `homelab` (dashboard-managed) → NPM host #15 → `http://portfolio:8000`. Both names need their own **Published application** route (`HTTP http://localhost:80`) in Zero Trust → Tunnels → Routes; the apex route creates the flattened CNAME. A stale proxied apex `A` record had to be deleted first; MX/TXT/DKIM are separate and untouched.
+- **Force SSL loop trap:** cloudflared reaches NPM over HTTP, and the NPM hosts use `trust_forwarded_proto=0`. Enabling NPM Force SSL then redirects even HTTPS visitors forever. HTTPS is enforced with Cloudflare **Always Use HTTPS** instead; the app sees `X-Forwarded-Proto: https` and builds the correct `https://…/auth/google` redirect.
+- **OAuth:** Google project `941416528251`, client "Web client 1". Redirect URIs must include both apex and www. Adding them can appear saved but still return `redirect_uri_mismatch` until Google propagates (minutes to hours); the quick diagnostic is that the old localhost URIs are accepted while the new ones are rejected. Admin is limited to `PORTFOLIO_AUTHORIZED_EMAIL`.
+
 ## Anything else in this repo
 
 - Pointers for humans: `README.md` (architecture + service inventory), `REPRODUCIBLE.md` (full redeploy guide), `SECURITY.md` (secrets/mounts policy).
