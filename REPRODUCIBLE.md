@@ -127,6 +127,7 @@ docker compose logs -f <service>
 17. `homarr` — dashboard on port **7575**; see [Intranet services → Homarr](#homarr-dashboard-7575) for the DB-mount trap, the PVE root-CA step and the service-side tweaks (arr `AllowedHosts`, Nextcloud `trusted_domains`) it depends on
 18. `portfolio` — personal site on the apex `bobalhouse.co.in` + `www`, built from the separate website repo (see [Portfolio](#portfolio-apex--www)); seed its DB before the first start
 19. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
+20. `artex` — self-hosted pentest console, LAN-only on **:8787** (recording proxy :8788 loopback); pulls pinned GHCR `ghcr.io/baarai/artex*:0.7.1` images (`docker compose --profile build-only pull` also fetches the per-task worker + egress-proxy images), runner mounts the Docker socket; first visit to `/setup` needs the one-time token from `docker compose logs artex | grep "Setup token"`
 
 ### Portainer first run
 

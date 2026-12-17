@@ -109,7 +109,7 @@ Key wiring facts:
 
 ## 3. Homarr (7575)
 
-`homarr/docker-compose.yml` — dashboard; home board **"dashboard"**: 5 tabs (Overview / Media & Streaming / Downloads & Automation / Infrastructure & Monitoring / Productivity & Tools), 30 section tiles + a 41-icon container wall in Overview (rows 1-4; the 41st icon sits at base-layout x=10 on the first wall row because the 10×4 grid was full) with the `dockerContainers` stats table below it (rows 5-8), 10 widgets. 48 app entities, no duplicates (re-audited 2026-11-30).
+`homarr/docker-compose.yml` — dashboard; home board **"dashboard"**: 5 tabs (Overview / Media & Streaming / Downloads & Automation / Infrastructure & Monitoring / Productivity & Tools), 31 section tiles + a 42-icon container wall in Overview (rows 1-4; SpiderFoot and ARTEX occupy x=10 on wall rows 2-3 because the 10×4 grid was full) with the `dockerContainers` stats table below it (rows 5-8), 10 widgets. 49 app entities, no duplicates (re-audited 2026-12-17).
 
 **Standing rule (user decision, 2026-11-30): every new service gets its own tile.** Recipe: `POST /api/apps` with `{name, iconUrl, href: LAN http://192.168.1.4:<host-port>, pingUrl: http://<container>:<container-port>}`, then `PUT /api/boards/{id}/content` adding **two** app items (client-generated ids, `options:{appId, openIn:"newTab", showTitle:true}`): a section tile at the next free cell in reading order + a wall icon in Overview. One entity serves both items when names match case-insensitively (qBittorrent, SpiderFoot). No `dashboard-icons` CDN icon exists for spiderfoot — its iconUrl is the logo inside the pinned source tree (`raw.githubusercontent.com/smicallef/spiderfoot/<pinned-sha>/spiderfoot/static/img/spiderfoot-icon.png`). **16 integrations, all test-connection OK (2026-11-20)**: sonarr, radarr, lidarr, prowlarr, bazarr, jellyseerr, jellyfin, immich, beszel, scrutiny, qbittorrent, nextcloud, adGuardHome, proxmox, navidrome, trilium. Credentials live in the root `.env` (`HOMARR_API_KEY`, `immich_api_key`, `Jellyfin_api_key`, `QBIT_*`, `NAVIDROME_*`, `NEXTCLOUD_APP_*`, `TRILIUM_ETAPI_TOKEN`, `ADGUARD_*`, `PVE_*`); *arr/Jellyseerr/Bazarr API keys are readable from disk — `~/bin/homarr-keys.sh` prints them (terminal only).
 
@@ -154,6 +154,19 @@ Live since 2026-12-14 at **https://bobalhouse.co.in** and **https://www.bobalhou
 - **Routing:** Cloudflare → tunnel `homelab` (dashboard-managed) → NPM host #15 → `http://portfolio:8000`. Both names need their own **Published application** route (`HTTP http://localhost:80`) in Zero Trust → Tunnels → Routes; the apex route creates the flattened CNAME. A stale proxied apex `A` record had to be deleted first; MX/TXT/DKIM are separate and untouched.
 - **Force SSL loop trap:** cloudflared reaches NPM over HTTP, and the NPM hosts use `trust_forwarded_proto=0`. Enabling NPM Force SSL then redirects even HTTPS visitors forever. HTTPS is enforced with Cloudflare **Always Use HTTPS** instead; the app sees `X-Forwarded-Proto: https` and builds the correct `https://…/auth/google` redirect.
 - **OAuth:** Google project `941416528251`, client "Web client 1". Redirect URIs must include both apex and www. Adding them can appear saved but still return `redirect_uri_mismatch` until Google propagates (minutes to hours); the quick diagnostic is that the old localhost URIs are accepted while the new ones are rejected. Admin is limited to `PORTFOLIO_AUTHORIZED_EMAIL`.
+
+## 6. ARTEX (8787)
+
+`artex/docker-compose.yml` — self-hosted autonomous pentest console (`ghcr.io/baarai/artex*:0.7.1`, upstream github.com/BaaRai/ARTEX, AGPL-3.0). Containers: `artex` (panel + API, `:8787` LAN-published, recording proxy `:8788` loopback), `artex-runner` (spawns a disposable `artex-worker` + `artex-egress-proxy` per task, mounts the Docker socket), `artex-postgres` (PG16, internal only). Joins the `homelab` network so Homarr pings `http://artex:8787/api/health`.
+
+- **LAN-only by decision** (same call as SpiderFoot/Homarr): pentest console + findings/transcripts — never add to NPM or the Cloudflare tunnel.
+- **First-run claim**: `http://192.168.1.4:8787/setup` asks for the one-time setup token printed to stderr at startup — `docker compose logs artex | grep "Setup token"`. It is re-printed every boot until an admin password is set.
+- **LLM**: no key in `.env` yet; set `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` in the root `.env` (recreate `artex`, restart keeps old env) or in the UI. No tasks run without one.
+- **Updates**: images are pinned to `0.7.1` and Watchtower is disabled on every container (label `com.centurylinklabs.watchtower.enable=false`; DB migrations) — bump the tag in all five services, `docker compose --profile build-only pull`, `docker compose up -d`.
+- **Data**: `./data` (traffic index, task files, transcripts) and `./keys` (jwt.key, secret.key — gitignored) on the host; postgres in the `pgdata` volume. Secrets in root `.env`: `ARTEX_POSTGRES_PASSWORD`, `ARTEX_RUNNER_TOKEN`, `ARTEX_HOST_WORKSPACE_ROOT`, `ARTEX_HOST_AUDIT_ROOT`.
+- **Health**: `curl -sS http://127.0.0.1:8787/api/health` → `{"ok":true}`; runner `:8789/v1/health` behind the bearer token.
+
+---
 
 ## Anything else in this repo
 
