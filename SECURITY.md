@@ -29,3 +29,4 @@ cd <service> && docker compose up -d
 - **Portainer** and **Watchtower** mount `/var/run/docker.sock`, which is effectively root on the host.
 - **Scrutiny** runs privileged with `/dev` mounted for S.M.A.R.T. access.
 - **ARTEX runner** (`artex-runner`) mounts `/var/run/docker.sock` — it spawns one disposable worker container per task. The console (`artex`, LAN-only :8787) drives offensive tooling and stores findings/transcripts: never expose it via NPM or the Cloudflare Tunnel, and keep `artex/keys/` (JWT + secrets-at-rest keys) private and out of git.
+- **Paisa** (`paisa/data/`) stores full bank/credit-card ledgers and is root-owned on the host. Its built-in password protects only the UI, so treat the data directory as sensitive, back it up encrypted, and keep the stack LAN/VPN-only — never expose it via NPM or the Cloudflare Tunnel.

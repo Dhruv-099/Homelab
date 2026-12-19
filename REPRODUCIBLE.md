@@ -128,6 +128,7 @@ docker compose logs -f <service>
 18. `portfolio` — personal site on the apex `bobalhouse.co.in` + `www`, built from the separate website repo (see [Portfolio](#portfolio-apex--www)); seed its DB before the first start
 19. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
 20. `artex` — self-hosted pentest console, LAN-only on **:8787** (recording proxy :8788 loopback); pulls pinned GHCR `ghcr.io/baarai/artex*:0.7.1` images (`docker compose --profile build-only pull` also fetches the per-task worker + egress-proxy images), runner mounts the Docker socket; first visit to `/setup` needs the one-time token from `docker compose logs artex | grep "Setup token"`
+21. `paisa` — self-hosted personal finance / expense tracker, LAN-only on **:8095** (host 8095 → container 7500); pinned `ananthakumaran/paisa:v0.8.1`; set the UI username/password on first login, then import bank/credit-card statements (PDF/CSV/XLSX) from **Ledger → Import**
 
 ### Portainer first run
 
@@ -246,6 +247,23 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
 - **Updates are manual** (Watchtower cannot update locally built images): `cd src && git fetch --depth 1 origin master && git checkout <new-sha>`, then `docker compose up -d --build`; record the SHA in the compose comments.
 - **Optional auth**: the UI warns that authentication is disabled. To enable HTTP basic auth, put `username:password` lines in the volume's `passwd` file (`/var/lib/docker/volumes/spiderfoot_spiderfoot-data/_data/passwd`) and restart the container.
 - **Health**: `curl -s -o /dev/null -w '%{http_code}' http://localhost:5002/` → `200`.
+
+### Paisa (8095)
+
+`paisa/docker-compose.yml` — self-hosted personal finance and expense tracker (upstream `ananthakumaran/paisa`, AGPL-3.0; pinned `ananthakumaran/paisa:v0.8.1`). One container on the `homelab` network; host **:8095** → container **:7500**. **LAN-only by decision:** bank statements, balances and ledgers are sensitive and the built-in login is a single username/password, so never add it to NPM or the Cloudflare Tunnel.
+
+- **First deploy:**
+  ```bash
+  ./scripts/link-env.sh
+  mkdir -p paisa/data
+  cd paisa && docker compose up -d
+  ```
+- **First login:** open `http://192.168.1.4:8095` → **Configuration → User Accounts** and create a strong username/password before importing anything. Until then, anyone on the LAN can open the app.
+- **Data and backup:** `./data` (gitignored by `**/data/`) is bind-mounted at `/root/Documents/paisa/` and holds `paisa.yaml`, `main.ledger` and `paisa.db`. The image runs as root, so those files are root-owned on the host. Back up `./data` with the other app data. The login only protects the UI; anyone with access to these files can read the ledger.
+- **PDF input:** **Ledger → Import** converts PDF/CSV/TXT/XLS/XLSX files through Handlebars templates. PDF parsing is marked **experimental**; built-in templates cover SBI and IDFC First credit-card PDFs plus HDFC/SBI/ICICI statement exports. Save a custom template for other banks. Scanned/image PDFs need OCR first, and password-protected PDFs may need decrypting.
+- **Updates:** the image tag is pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag in `paisa/docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
+- **Env:** `PAISA_PORT` (default `8095`) and `PAISA_DATA_DIR` (default `./data`) in the root `.env`.
+- **Health / Homarr:** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; the compose healthcheck probes container port 7500 with `wget --spider`. Homarr app **Paisa** opens `http://192.168.1.4:8095` and pings `http://paisa:7500`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
 
 ---
 
