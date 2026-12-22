@@ -1,0 +1,128 @@
+# Karakeep — self-hosted bookmark-everything / read-later app (LAN-only :8097)
+#
+# Upstream: https://github.com/karakeep-app/karakeep (AGPL-3.0)
+# Docs:     https://docs.karakeep.com
+# Images:
+#   ghcr.io/karakeep-app/karakeep:${KARAKEEP_VERSION}            (web + workers)
+#   ghcr.io/karakeep-app/karakeep-chrome:${KARAKEEP_CHROME_VERSION} (headless Chrome crawler)
+#   getmeili/meilisearch:v1.55.0                                 (full-text search index)
+#
+# All three images are pinned and Watchtower is disabled on purpose: Karakeep
+# runs DB migrations on startup and releases often. Back up ./data, bump the
+# tags in the root .env, then `cd karakeep && docker compose pull && docker compose up -d`.
+#
+# Topology (all containers on the shared `homelab` network; only the web UI is published):
+#   karakeep            host ${KARAKEEP_PORT:-8097} -> container 3000; data in ./data/karakeep
+#   karakeep-meilisearch search index; data in ./data/meilisearch
+#   karakeep-chrome     headless Chrome for crawling/screenshots; ephemeral
+#
+# LAN-only by decision (same call as Homarr / Paisa / ARTEX): saved pages, notes
+# and reading lists are personal data and the app has its own user login — never
+# add it to NPM or the Cloudflare Tunnel unless the user decides to expose it.
+#
+# First deploy (from the Homelab repo root):
+#   ./scripts/link-env.sh
+#   mkdir -p karakeep/data/karakeep karakeep/data/meilisearch
+#   cd karakeep && docker compose up -d
+#   Open http://192.168.1.4:8097 -> Create account (first user becomes admin).
+#   Settings -> API Keys for the browser extension.
+#
+# Root .env keys (defaults shown in compose):
+#   KARAKEEP_VERSION, KARAKEEP_CHROME_VERSION, KARAKEEP_PORT (8097),
+#   KARAKEEP_DATA_DIR (./data), KARAKEEP_URL (http://192.168.1.4:8097),
+#   KARAKEEP_NEXTAUTH_SECRET, KARAKEEP_MEILI_MASTER_KEY,
+#   optional KARAKEEP_OPENAI_API_KEY for AI tagging/summaries.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  karakeep:
+    image: ghcr.io/karakeep-app/karakeep:${KARAKEEP_VERSION:?Please set KARAKEEP_VERSION in .env}
+    container_name: karakeep
+    restart: unless-stopped
+    depends_on:
+      meilisearch:
+        condition: service_healthy
+      chrome:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Asia/Kolkata
+      DATA_DIR: /data
+      NEXTAUTH_URL: ${KARAKEEP_URL:-http://192.168.1.4:8097}
+      NEXTAUTH_SECRET: ${KARAKEEP_NEXTAUTH_SECRET:?Please set KARAKEEP_NEXTAUTH_SECRET in .env}
+      MEILI_ADDR: http://karakeep-meilisearch:7700
+      MEILI_MASTER_KEY: ${KARAKEEP_MEILI_MASTER_KEY:?Please set KARAKEEP_MEILI_MASTER_KEY in .env}
+      BROWSER_WEB_URL: http://karakeep-chrome:9222
+      DB_WAL_MODE: "true"
+      LOG_LEVEL: info
+      # Optional: AI auto-tagging / summaries (leave unset to keep it off).
+      OPENAI_API_KEY: ${KARAKEEP_OPENAI_API_KEY:-}
+    ports:
+      # Host port 8097 follows Jellyfin (8096) and the Paisa/Utilitites 809x block.
+      - "${KARAKEEP_PORT:-8097}:3000"
+    volumes:
+      - ${KARAKEEP_DATA_DIR:-./data}/karakeep:/data
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging: *default-logging
+    networks:
+      - homelab
+
+  chrome:
+    image: ghcr.io/karakeep-app/karakeep-chrome:${KARAKEEP_CHROME_VERSION:?Please set KARAKEEP_CHROME_VERSION in .env}
+    container_name: karakeep-chrome
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - --disable-gpu
+      - --disable-dev-shm-usage
+      - --hide-scrollbars
+      - --disable-blink-features=AutomationControlled
+      - --window-size=1440,900
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging: *default-logging
+    networks:
+      - homelab
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.55.0
+    container_name: karakeep-meilisearch
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Asia/Kolkata
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${KARAKEEP_MEILI_MASTER_KEY:?Please set KARAKEEP_MEILI_MASTER_KEY in .env}
+    volumes:
+      - ${KARAKEEP_DATA_DIR:-./data}/meilisearch:/meili_data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:7700/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging: *default-logging
+    networks:
+      - homelab
+
+networks:
+  homelab:
+    external: true

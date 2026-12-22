@@ -129,6 +129,7 @@ docker compose logs -f <service>
 19. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
 20. `artex` — self-hosted pentest console, LAN-only on **:8787** (recording proxy :8788 loopback); pulls pinned GHCR `ghcr.io/baarai/artex*:0.7.1` images (`docker compose --profile build-only pull` also fetches the per-task worker + egress-proxy images), runner mounts the Docker socket; first visit to `/setup` needs the one-time token from `docker compose logs artex | grep "Setup token"`
 21. `paisa` — self-hosted personal finance / expense tracker, LAN-only on **:8095** (host 8095 → container 7500); pinned `ananthakumaran/paisa:v0.8.1`; set the UI username/password on first login, then import bank/credit-card statements (PDF/CSV/XLSX) from **Ledger → Import**
+22. `karakeep` — self-hosted bookmark-everything / read-later app, LAN-only on **:8097** (host 8097 → container 3000); pinned Karakeep `0.36.0` + Chrome `159.0.8154.112-r1` + Meilisearch `v1.55.0`; first user becomes admin, then **Settings → API Keys** for the browser extension
 
 ### Portainer first run
 
@@ -264,6 +265,23 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
 - **Updates:** the image tag is pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag in `paisa/docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
 - **Env:** `PAISA_PORT` (default `8095`) and `PAISA_DATA_DIR` (default `./data`) in the root `.env`.
 - **Health / Homarr:** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; the compose healthcheck probes container port 7500 with `wget --spider`. Homarr app **Paisa** opens `http://192.168.1.4:8095` and pings `http://paisa:7500`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
+
+### Karakeep (8097)
+
+`karakeep/docker-compose.yml` — self-hosted bookmark-everything / read-later app (upstream `karakeep-app/karakeep`, AGPL-3.0; pinned web `0.36.0`, chrome `159.0.8154.112-r1`, `getmeili/meilisearch:v1.55.0`). Three containers on the `homelab` network; host **:8097** → container **:3000**. **LAN-only by decision:** saved pages, notes and reading lists are personal data, so never add it to NPM or the Cloudflare Tunnel.
+
+- **Containers:** `karakeep` (web + workers), `karakeep-meilisearch` (search index), `karakeep-chrome` (headless Chrome crawler/screenshots, ephemeral). Homarr app **Karakeep** opens `http://192.168.1.4:8097` and pings `http://karakeep:3000`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
+- **First deploy:**
+  ```bash
+  ./scripts/link-env.sh
+  mkdir -p karakeep/data/karakeep karakeep/data/meilisearch
+  cd karakeep && docker compose up -d
+  ```
+- **First run:** open `http://192.168.1.4:8097` → **Create account**; the first user becomes admin. Email/password and the extension's API key live in the root `.env` (`KARAKEEP_ADMIN_EMAIL`, `KARAKEEP_ADMIN_PASSWORD`, `KARAKEEP_API_KEY`, `KARAKEEP_API_KEY_ID`). Create more keys under **Settings → API Keys**.
+- **Data and backup:** `./data/karakeep/` holds SQLite (`db.sqlite`) and crawled assets; `./data/meilisearch/` holds the search index. Both are gitignored by `**/data/`; back up `./data`.
+- **Updates:** all images are pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`; Karakeep runs DB migrations on startup). Back up `./data`, bump `KARAKEEP_VERSION` / `KARAKEEP_CHROME_VERSION` in the root `.env` (and the Meilisearch tag in `karakeep/docker-compose.yml`), then `cd karakeep && docker compose pull && docker compose up -d`.
+- **Env:** `KARAKEEP_VERSION`, `KARAKEEP_CHROME_VERSION`, `KARAKEEP_PORT` (default `8097`), `KARAKEEP_DATA_DIR` (default `./data`), `KARAKEEP_URL` (default `http://192.168.1.4:8097`), `KARAKEEP_NEXTAUTH_SECRET`, `KARAKEEP_MEILI_MASTER_KEY`, optional `KARAKEEP_OPENAI_API_KEY` for AI tagging/summaries (off when unset).
+- **Health:** `curl -sS http://127.0.0.1:8097/api/health` → `{"status":"ok","message":"Web app is working"}`; the web image's own healthcheck uses `wget --spider` on the same path. A test bookmark to `https://example.com` crawled successfully with the browser screenshot captured.
 
 ---
 
