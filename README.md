@@ -40,7 +40,6 @@ It documents the architecture, services, and infrastructure used in the environm
 | File management | FileBrowser Quantum | `filebrowser/` | web-based file browser for the data drives |
 | Reading | Kavita | `kavita/` | comic/ebook server |
 | Reading | Openbooks | `openbooks/` | Calibre/IRC ebook search and download |
-| Finance | Paisa | `paisa/` | self-hosted personal finance and expense tracker with PDF/CSV statement import (LAN-only) |
 | Read later | Karakeep | `karakeep/` | self-hosted bookmark-everything / read-later app with full-text search, headless-Chrome crawler and browser extension (LAN-only) |
 | Wiki *(optional, not deployed)* | Bookstack | `bookstack/` | self-hosted documentation/wiki — replaced by Trilium |
 | Notes | Trilium | `trillium/` | hierarchical personal notes |

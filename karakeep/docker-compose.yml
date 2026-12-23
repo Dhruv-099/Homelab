@@ -16,7 +16,7 @@
 #   karakeep-meilisearch search index; data in ./data/meilisearch
 #   karakeep-chrome     headless Chrome for crawling/screenshots; ephemeral
 #
-# LAN-only by decision (same call as Homarr / Paisa / ARTEX): saved pages, notes
+# LAN-only by decision (same call as Homarr / ARTEX): saved pages, notes
 # and reading lists are personal data and the app has its own user login — never
 # add it to NPM or the Cloudflare Tunnel unless the user decides to expose it.
 #
@@ -63,7 +63,7 @@ services:
       # Optional: AI auto-tagging / summaries (leave unset to keep it off).
       OPENAI_API_KEY: ${KARAKEEP_OPENAI_API_KEY:-}
     ports:
-      # Host port 8097 follows Jellyfin (8096) and the Paisa/Utilitites 809x block.
+      # Host port 8097 follows Jellyfin (8096) and the 809x utilities block.
       - "${KARAKEEP_PORT:-8097}:3000"
     volumes:
       - ${KARAKEEP_DATA_DIR:-./data}/karakeep:/data

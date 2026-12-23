@@ -109,9 +109,9 @@ Key wiring facts:
 
 ## 3. Homarr (7575)
 
-`homarr/docker-compose.yml` — dashboard; home board **"dashboard"**: 5 tabs (Overview / Media & Streaming / Downloads & Automation / Infrastructure & Monitoring / Productivity & Tools), 33 section tiles + a 44-icon container wall in Overview (11-column base layout; the `dockerContainers` stats table sits below it at base y=6-9), 10 widgets. 51 app entities, no duplicates (re-audited 2026-12-23).
+`homarr/docker-compose.yml` — dashboard; home board **"dashboard"**: 5 tabs (Overview / Media & Streaming / Downloads & Automation / Infrastructure & Monitoring / Productivity & Tools), 32 section tiles + a 43-icon container wall in Overview (11-column base layout; the `dockerContainers` stats table sits below it at base y=6-9), 10 widgets. 50 app entities, no duplicates (re-audited 2026-12-23, after Paisa removal).
 
-**Standing rule (user decision, 2026-11-30): every new service gets its own tile.** Recipe: `POST /api/apps` with `{name, iconUrl, href: LAN http://192.168.1.4:<host-port>, pingUrl: http://<container>:<container-port>}`, then `PUT /api/boards/{id}/content` adding **two** app items (client-generated ids, `options:{appId, openIn:"newTab", showTitle:true}`): a section tile at the next free cell in reading order + a wall icon in Overview. One entity serves both items when names match case-insensitively (qBittorrent, SpiderFoot). No `dashboard-icons` CDN icon exists for spiderfoot or Paisa — their iconUrls are logos inside the pinned source trees (`raw.githubusercontent.com/smicallef/spiderfoot/<pinned-sha>/spiderfoot/static/img/spiderfoot-icon.png`, `raw.githubusercontent.com/ananthakumaran/paisa/e461de91bcd7773fc3a057fa04a397564aa10062/brand/logo.svg`; the Paisa tile is at Productivity base x=6,y=0 and Overview wall x=10,y=4; Karakeep is next at Productivity base x=7,y=0 and Overview wall x=10,y=5 — mobile x=2,y=2 and x=0,y=21). **16 integrations, all test-connection OK (2026-11-20)**: sonarr, radarr, lidarr, prowlarr, bazarr, jellyseerr, jellyfin, immich, beszel, scrutiny, qbittorrent, nextcloud, adGuardHome, proxmox, navidrome, trilium. Credentials live in the root `.env` (`HOMARR_API_KEY`, `immich_api_key`, `Jellyfin_api_key`, `QBIT_*`, `NAVIDROME_*`, `NEXTCLOUD_APP_*`, `TRILIUM_ETAPI_TOKEN`, `ADGUARD_*`, `PVE_*`); *arr/Jellyseerr/Bazarr API keys are readable from disk — `~/bin/homarr-keys.sh` prints them (terminal only).
+**Standing rule (user decision, 2026-11-30): every new service gets its own tile.** Recipe: `POST /api/apps` with `{name, iconUrl, href: LAN http://192.168.1.4:<host-port>, pingUrl: http://<container>:<container-port>}`, then `PUT /api/boards/{id}/content` adding **two** app items (client-generated ids, `options:{appId, openIn:"newTab", showTitle:true}`): a section tile at the next free cell in reading order + a wall icon in Overview. One entity serves both items when names match case-insensitively (qBittorrent, SpiderFoot). No `dashboard-icons` CDN icon exists for spiderfoot — its iconUrl is a logo inside the pinned source tree (`raw.githubusercontent.com/smicallef/spiderfoot/<pinned-sha>/spiderfoot/static/img/spiderfoot-icon.png`). Karakeep sits at Productivity base x=7,y=0 and Overview wall x=10,y=5 (mobile x=2,y=2 and x=0,y=21); the old Paisa slots (Productivity base x=6,y=0, Overview wall x=10,y=4) are now free. **16 integrations, all test-connection OK (2026-11-20)**: sonarr, radarr, lidarr, prowlarr, bazarr, jellyseerr, jellyfin, immich, beszel, scrutiny, qbittorrent, nextcloud, adGuardHome, proxmox, navidrome, trilium. Credentials live in the root `.env` (`HOMARR_API_KEY`, `immich_api_key`, `Jellyfin_api_key`, `QBIT_*`, `NAVIDROME_*`, `NEXTCLOUD_APP_*`, `TRILIUM_ETAPI_TOKEN`, `ADGUARD_*`, `PVE_*`); *arr/Jellyseerr/Bazarr API keys are readable from disk — `~/bin/homarr-keys.sh` prints them (terminal only).
 
 LAN-only by decision (2026-11-20): Homarr is deliberately NOT exposed via the tunnel — do not add it to NPM/Cloudflare without the user changing their mind. Phone access is a Chrome shortcut over `http://<LAN IP>:7575`; Chrome only offers "Create shortcut" (not PWA install) on plain HTTP, which is accepted.
 
@@ -137,6 +137,7 @@ Hard-won facts (`:latest` tracks their **main** branch — re-verify after image
 
 Decision (2026-11-20): **hold off** — nothing deployed, no folder in this repo.
 
+- **Paisa (removed 2026-12-23):** briefly deployed at `paisa/` (LAN-only :8095) and removed at user request — it was not the right fit for the finance tracker slot. Stack/container, Homarr app + both tiles, env vars and docs are gone; the ledger data + compose were archived on the host at `~/backups/paisa-decommission-2026-12-23.tar.gz` (contains bank data — keep private). Replacement tracker TBD.
 - What it is: self-hosted personal finance, community fork of the abandoned Maybe Finance (AGPL-3.0; Rails + Sidekiq + Postgres + Valkey, ~4 containers, ~350–512 MB RAM steady). Net worth, accounts, investments, monthly budgets, CSV/QIF import.
 - Why held off: no Indian banks among its sync providers (Plaid US/EU, SimpleFIN US, Enable Banking EU, Akahu NZ, Up/Redbark AU, monobank UA…) → permanent CSV/manual entry; pre-1.0 (0.7.x), monthly-only budgets, balances-only mobile app.
 - Revisit triggers: net-worth/investment dashboard wanted and CSV discipline is acceptable → Sure; if the real need is envelope budgeting → Actual Budget instead (2 containers, more mature).
@@ -168,20 +169,7 @@ Live since 2026-12-14 at **https://bobalhouse.co.in** and **https://www.bobalhou
 
 ---
 
-## 7. Paisa (8095)
-
-`paisa/docker-compose.yml` — self-hosted personal finance / expense tracker (upstream `ananthakumaran/paisa`, AGPL-3.0; pinned `ananthakumaran/paisa:v0.8.1`). One container on `homelab`; host **:8095** → container **:7500**. Joins `homelab` so Homarr pings `http://paisa:7500`.
-
-- **LAN-only by decision:** bank statements, balances and ledgers are sensitive and the UI has a single username/password login — never add it to NPM or the Cloudflare Tunnel. The built-in login only protects the UI; anyone with host/file access can read `./data`.
-- **First login:** open `http://192.168.1.4:8095` → **Configuration → User Accounts** and add a strong username/password before importing anything. Until then anyone on the LAN can open it.
-- **Data/backup:** `./data` (gitignored via `**/data/`) → `/root/Documents/paisa/`, holding `paisa.yaml`, `main.ledger` and `paisa.db`. The image runs as root, so these files are root-owned on the host. Back up `./data`.
-- **PDF input:** **Ledger → Import** supports PDF/CSV/TXT/XLS/XLSX via Handlebars templates; PDF parsing is officially **experimental**. Built-in templates cover SBI + IDFC First credit-card PDFs and HDFC/SBI/ICICI statement exports; custom templates are saved in the config (expect to add one for other banks). Scanned/image PDFs need OCR first; password-protected PDFs may need decrypting.
-- **Updates:** pinned + Watchtower disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag, `cd paisa && docker compose pull && docker compose up -d`.
-- **Env/config:** `PAISA_PORT` (default `8095`) and `PAISA_DATA_DIR` (default `./data`) in root `.env`. Healthcheck uses `wget --spider http://127.0.0.1:7500/`; host health: `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`.
-
----
-
-## 8. Karakeep (8097)
+## 7. Karakeep (8097)
 
 `karakeep/docker-compose.yml` — self-hosted bookmark-everything / read-later app (upstream `karakeep-app/karakeep`, AGPL-3.0; pinned web `0.36.0`, chrome `159.0.8154.112-r1`, `getmeili/meilisearch:v1.55.0`). Three containers on `homelab`: `karakeep` (web + workers, host **:8097** → container **:3000**), `karakeep-meilisearch` (search index), `karakeep-chrome` (headless Chrome crawler; ephemeral). Homarr pings `http://karakeep:3000`.
 
