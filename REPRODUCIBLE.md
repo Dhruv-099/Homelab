@@ -269,7 +269,9 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
 
 ### Actual Budget (8095)
 
-`actualbudget/docker-compose.yml` — self-hosted personal finance and envelope budgeting (upstream `actualbudget/actual`, MIT; pinned `actualbudget/actual-server:26.12.0`). One container on the `homelab` network; host **:8095** → container **:5006**. **LAN-only by decision:** budget files and the server password hash are sensitive — never add it to NPM or the Cloudflare Tunnel. Deployed 2026-12-23 alongside TrackMyRupee for evaluation.
+`actualbudget/docker-compose.yml` — self-hosted personal finance and envelope budgeting (upstream `actualbudget/actual`, MIT; pinned `actualbudget/actual-server:26.12.0`). One container on the `homelab` network; host **:8095** (loopback-only) → container **:5006**. **LAN-only by decision:** budget files and the server password hash are sensitive — never add it to the Cloudflare Tunnel. Deployed 2026-12-23 alongside TrackMyRupee for evaluation.
+
+- **HTTPS is mandatory for the browser:** Actual needs `SharedArrayBuffer`, which requires a secure context; plain `http://192.168.1.4:8095` fails with "Actual requires access to SharedArrayBuffer". LAN access is via NPM proxy host #18 `actual.bobalhouse.co.in` → `http://actualbudget:5006` (certificate id 2, wildcard `*.bobalhouse.co.in`). DNS: Cloudflare DNS-only `A actual` → `192.168.1.4` (private IP, unreachable from the internet) plus AdGuard rewrite `actual.bobalhouse.co.in` → `192.168.1.4`. The server sends the COOP/COEP headers itself and NPM passes them through.
 
 - **First deploy:**
   ```bash
@@ -277,11 +279,11 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
   mkdir -p actualbudget/data
   cd actualbudget && docker compose up -d
   ```
-- **First visit:** open `http://192.168.1.4:8095` → set a server password, then create a budget. No budget is pre-created.
+- **First visit:** open `https://actual.bobalhouse.co.in` (NOT `http://192.168.1.4:8095`) → set a server password, then create a budget. No budget is pre-created.
 - **Data and backup:** `./data` (gitignored by `**/data/`) is mounted at `/data` and holds `server-files/` (hashed server password, budget list, session token) and `user-files/` (budget blobs). Back up `./data`.
 - **Updates:** the image tag is pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag in `actualbudget/docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
-- **Env:** `ACTUAL_PORT` (default `8095`) and `ACTUAL_DATA_DIR` (default `./data`) in the root `.env`.
-- **Health / Homarr:** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; the compose healthcheck runs `node src/scripts/health-check.js`. Homarr app **Actual Budget** opens `http://192.168.1.4:8095` and pings `http://actualbudget:5006`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
+- **Env:** `ACTUAL_PORT` (default `8095`, loopback-bound) and `ACTUAL_DATA_DIR` (default `./data`) in the root `.env`.
+- **Health / Homarr:** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; the compose healthcheck runs `node src/scripts/health-check.js`. LAN check: `curl -I https://actual.bobalhouse.co.in/` → `200` with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Homarr app **Actual Budget** opens `https://actual.bobalhouse.co.in` and pings `http://actualbudget:5006`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
 
 ### TrackMyRupee (8098)
 

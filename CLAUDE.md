@@ -187,12 +187,12 @@ Live since 2026-12-14 at **https://bobalhouse.co.in** and **https://www.bobalhou
 
 `actualbudget/docker-compose.yml` — self-hosted personal finance / envelope budgeting (upstream `actualbudget/actual`, MIT; pinned `actualbudget/actual-server:26.12.0`). One container `actualbudget` on `homelab`; host **:8095** → container **:5006**. Joins `homelab` so Homarr pings `http://actualbudget:5006`. Trial deployed 2026-12-23 alongside TrackMyRupee.
 
-- **LAN-only:** budget files + server password hash — never add it to NPM or the Cloudflare Tunnel.
-- **First visit:** open `http://192.168.1.4:8095` → set a server password, then create a budget. No budget is pre-created.
+- **LAN-only + HTTPS (SharedArrayBuffer):** Actual's web UI requires `SharedArrayBuffer`, which browsers only expose in a secure context — plain `http://192.168.1.4:8095` shows "Fatal Error: Actual requires access to SharedArrayBuffer". The server already sends `Cross-Origin-Opener-Policy: same-origin` + `Cross-Origin-Embedder-Policy: require-corp`; HTTPS is the missing piece. Host port 8095 is therefore bound to `127.0.0.1` only; LAN access goes through **NPM proxy host #18** `actual.bobalhouse.co.in` → `http://actualbudget:5006` (wildcard cert id 2 `*.bobalhouse.co.in`), backed by a Cloudflare DNS-only `A actual` → `192.168.1.4` record (private IP, unreachable from the internet) and an AdGuard rewrite `actual.bobalhouse.co.in` → `192.168.1.4`. Never add it to the Cloudflare tunnel.
+- **First visit:** open `https://actual.bobalhouse.co.in` (NOT `http://192.168.1.4:8095`) → set a server password, then create a budget. No budget is pre-created.
 - **Data/backup:** `./data` (gitignored via `**/data/`) → `/data`: `server-files/` (hashed server password, budget list, session token) and `user-files/` (budget blobs). Back up `./data`.
 - **Updates:** pinned + Watchtower disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag in the compose, `cd actualbudget && docker compose pull && docker compose up -d`.
-- **Env/config:** `ACTUAL_PORT` (default `8095`) and `ACTUAL_DATA_DIR` (default `./data`) in root `.env`. Healthcheck: `node src/scripts/health-check.js`; host check: `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`.
-- **Homarr:** app **Actual Budget** opens `http://192.168.1.4:8095`, pings `http://actualbudget:5006`, icon `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/actual-budget.svg`; section tile in **Productivity & Tools** (base x=6,y=0) and wall icon in **Overview** (base x=10,y=4).
+- **Env/config:** `ACTUAL_PORT` (default `8095`, loopback-bound) and `ACTUAL_DATA_DIR` (default `./data`) in root `.env`. Healthcheck: `node src/scripts/health-check.js`; host check: `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; LAN check: `curl -I https://actual.bobalhouse.co.in/` → `200` with the two cross-origin isolation headers.
+- **Homarr:** app **Actual Budget** opens `https://actual.bobalhouse.co.in`, pings `http://actualbudget:5006`, icon `https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/svg/actual-budget.svg`; section tile in **Productivity & Tools** (base x=6,y=0) and wall icon in **Overview** (base x=10,y=4).
 
 ---
 

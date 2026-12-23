@@ -10,7 +10,9 @@
 #   mkdir -p actualbudget/data
 #   cd actualbudget && docker compose up -d
 #
-# First visit: http://192.168.1.4:8095 -> create a server password, then a budget.
+# First visit: https://actual.bobalhouse.co.in (HTTPS via NPM; hosted on LAN, required for
+# SharedArrayBuffer) -> create a server password, then a budget. The raw host port is bound
+# to 127.0.0.1 only because Actual fails on plain-HTTP LAN origins.
 # Keep it LAN/VPN-only — never add it to NPM or the Cloudflare tunnel.
 #
 # Data: ./data (gitignored via **/data/) is mounted at /data and holds
@@ -36,7 +38,7 @@ services:
       TZ: Asia/Kolkata
       ACTUAL_PORT: 5006
     ports:
-      - "${ACTUAL_PORT:-8095}:5006"
+      - "127.0.0.1:${ACTUAL_PORT:-8095}:5006"
     volumes:
       - ${ACTUAL_DATA_DIR:-./data}:/data
     healthcheck:

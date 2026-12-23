@@ -40,7 +40,7 @@ It documents the architecture, services, and infrastructure used in the environm
 | File management | FileBrowser Quantum | `filebrowser/` | web-based file browser for the data drives |
 | Reading | Kavita | `kavita/` | comic/ebook server |
 | Reading | Openbooks | `openbooks/` | Calibre/IRC ebook search and download |
-| Finance | Actual Budget | `actualbudget/` | self-hosted personal finance and envelope budgeting (LAN-only, evaluation) |
+| Finance | Actual Budget | `actualbudget/` | self-hosted personal finance and envelope budgeting at `https://actual.bobalhouse.co.in` (LAN-only, HTTPS via NPM; evaluation) |
 | Finance | TrackMyRupee | `trackmyrupee/` | India-first self-hosted personal finance dashboard — net worth, budgets, goals, statement import (LAN-only, evaluation) |
 | Read later | Karakeep | `karakeep/` | self-hosted bookmark-everything / read-later app with full-text search, headless-Chrome crawler and browser extension (LAN-only) |
 | Wiki *(optional, not deployed)* | Bookstack | `bookstack/` | self-hosted documentation/wiki — replaced by Trilium |
