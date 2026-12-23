@@ -129,6 +129,8 @@ docker compose logs -f <service>
 19. Netbird — mesh VPN, deployed separately (not tracked in this repo; see NetBird docs)
 20. `artex` — self-hosted pentest console, LAN-only on **:8787** (recording proxy :8788 loopback); pulls pinned GHCR `ghcr.io/baarai/artex*:0.7.1` images (`docker compose --profile build-only pull` also fetches the per-task worker + egress-proxy images), runner mounts the Docker socket; first visit to `/setup` needs the one-time token from `docker compose logs artex | grep "Setup token"`
 21. `karakeep` — self-hosted bookmark-everything / read-later app, LAN-only on **:8097** (host 8097 → container 3000); pinned Karakeep `0.36.0` + Chrome `159.0.8154.112-r1` + Meilisearch `v1.55.0`; first user becomes admin, then **Settings → API Keys** for the browser extension
+22. `actualbudget` — self-hosted personal finance / envelope budgeting, LAN-only on **:8095** (host 8095 → container 5006); pinned `actualbudget/actual-server:26.12.0`; set the server password and create a budget on first visit
+23. `trackmyrupee` — India-first self-hosted personal finance dashboard, LAN-only on **:8098** (host 8098 → container 8000); pinned `omkarpathak27/trackmyrupee:sha-f022225`; shallow clone goes in `trackmyrupee/src/` (gitignored), `DEBUG=True` for the LAN HTTP trial, demo data via `setup_demo_user`
 
 ### Portainer first run
 
@@ -264,6 +266,41 @@ Make sure your LAN clients use AdGuard Home as their DNS resolver.
 - **Updates:** all images are pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`; Karakeep runs DB migrations on startup). Back up `./data`, bump `KARAKEEP_VERSION` / `KARAKEEP_CHROME_VERSION` in the root `.env` (and the Meilisearch tag in `karakeep/docker-compose.yml`), then `cd karakeep && docker compose pull && docker compose up -d`.
 - **Env:** `KARAKEEP_VERSION`, `KARAKEEP_CHROME_VERSION`, `KARAKEEP_PORT` (default `8097`), `KARAKEEP_DATA_DIR` (default `./data`), `KARAKEEP_URL` (default `http://192.168.1.4:8097`), `KARAKEEP_NEXTAUTH_SECRET`, `KARAKEEP_MEILI_MASTER_KEY`, optional `KARAKEEP_OPENAI_API_KEY` for AI tagging/summaries (off when unset).
 - **Health:** `curl -sS http://127.0.0.1:8097/api/health` → `{"status":"ok","message":"Web app is working"}`; the web image's own healthcheck uses `wget --spider` on the same path. A test bookmark to `https://example.com` crawled successfully with the browser screenshot captured.
+
+### Actual Budget (8095)
+
+`actualbudget/docker-compose.yml` — self-hosted personal finance and envelope budgeting (upstream `actualbudget/actual`, MIT; pinned `actualbudget/actual-server:26.12.0`). One container on the `homelab` network; host **:8095** → container **:5006**. **LAN-only by decision:** budget files and the server password hash are sensitive — never add it to NPM or the Cloudflare Tunnel. Deployed 2026-12-23 alongside TrackMyRupee for evaluation.
+
+- **First deploy:**
+  ```bash
+  ./scripts/link-env.sh
+  mkdir -p actualbudget/data
+  cd actualbudget && docker compose up -d
+  ```
+- **First visit:** open `http://192.168.1.4:8095` → set a server password, then create a budget. No budget is pre-created.
+- **Data and backup:** `./data` (gitignored by `**/data/`) is mounted at `/data` and holds `server-files/` (hashed server password, budget list, session token) and `user-files/` (budget blobs). Back up `./data`.
+- **Updates:** the image tag is pinned and Watchtower is disabled (`com.centurylinklabs.watchtower.enable=false`). Back up `./data`, bump the tag in `actualbudget/docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
+- **Env:** `ACTUAL_PORT` (default `8095`) and `ACTUAL_DATA_DIR` (default `./data`) in the root `.env`.
+- **Health / Homarr:** `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8095/` → `200`; the compose healthcheck runs `node src/scripts/health-check.js`. Homarr app **Actual Budget** opens `http://192.168.1.4:8095` and pings `http://actualbudget:5006`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
+
+### TrackMyRupee (8098)
+
+`trackmyrupee/docker-compose.yml` — India-first self-hosted personal finance dashboard (upstream `OmkarPathak/TrackMyRupee`, AGPL-3.0; Django 5.2 + SQLite + HTMX; image `omkarpathak27/trackmyrupee:sha-f022225`). One container on the `homelab` network; host **:8098** → container **:8000**; runs as uid/gid 1000. **LAN-only by decision:** ledgers and net worth data live in the app DB — never add it to NPM or the Cloudflare Tunnel. Deployed 2026-12-23 alongside Actual Budget for evaluation.
+
+- **Source clone:** upstream's compose bind-mounts the repo checkout at `/app`, so `./src` is a shallow clone of upstream (gitignored via `trackmyrupee/src/`). It holds the mounted source plus runtime `db.sqlite3`, `staticfiles/` and `media/`. HEAD must match the image's `sha-<short>` tag (`f0222257bcbff1b414f7bc106f29a5d2dc1e174d`).
+- **First deploy:**
+  ```bash
+  ./scripts/link-env.sh
+  git clone --depth 1 https://github.com/OmkarPathak/TrackMyRupee.git trackmyrupee/src
+  cd trackmyrupee && docker compose up -d
+  docker compose exec web python manage.py setup_demo_user   # optional read-only demo dataset
+  ```
+- **Evaluation config (important):** compose sets `DEBUG=True` + `LOG_LEVEL=WARNING` intentionally. With `DEBUG=False` upstream forces `SECURE_SSL_REDIRECT=True`, secure cookies and mandatory email verification (SMTP/Brevo not configured), which breaks plain-HTTP LAN access and signup. Flip to `DEBUG=False` behind HTTPS + email before any exposure.
+- **First visit:** open `http://192.168.1.4:8098` → demo via `/demo/` (read-only sample data) or **Create Account**.
+- **Data and backup:** `./src/db.sqlite3` (SQLite) and `./src/media/` — back up both. Upstream's Redis service was omitted; the app falls back to an in-memory cache.
+- **Updates:** pinned + Watchtower disabled (`com.centurylinklabs.watchtower.enable=false`; migrations run at startup via `entrypoint.sh`). Back up `./src/db.sqlite3`, `git -C src pull`, pin the matching `sha-<short>` tag in the compose, then `docker compose pull && docker compose up -d`.
+- **Env:** `TRACKMYRUPEE_PORT` (default `8098`) and `TRACKMYRUPEE_SECRET_KEY` (`openssl rand -hex 50`) in the root `.env`; compose passes `SECRET_KEY`, `DEBUG=True`, `USE_SQLITE=True`, `ALLOWED_HOSTS` (192.168.1.4,localhost,127.0.0.1,trackmyrupee), `CSRF_TRUSTED_ORIGINS` and `SITE_URL` (`http://192.168.1.4:8098`).
+- **Health / Homarr:** `curl -sS http://127.0.0.1:8098/health/` → `{"status": "healthy", ...}`. Homarr app **TrackMyRupee** opens `http://192.168.1.4:8098` and pings `http://trackmyrupee:8000/health/`; its section tile is in **Productivity & Tools** and the wall icon is in **Overview**.
 
 ---
 

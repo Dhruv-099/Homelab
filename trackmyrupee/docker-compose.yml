@@ -1,0 +1,67 @@
+# TrackMyRupee — India-first self-hosted personal finance dashboard (LAN-only :8098)
+#
+# Upstream: https://github.com/OmkarPathak/TrackMyRupee (AGPL-3.0)
+# Docs:     https://docs.trackmyrupee.com/21-self-hosting/
+# Image:    pinned to sha-f022225 (matches ./src HEAD; upstream publishes sha-<short> tags)
+#           — Watchtower is disabled on purpose (financial data + migrations).
+#           Update: git -C src pull, pin the matching sha tag below, back up ./src/db.sqlite3,
+#           then `docker compose pull && docker compose up -d`.
+#
+# Upstream mounts the repo checkout at /app, so ./src is a shallow clone of the
+# upstream repo (gitignored via trackmyrupee/src/). SQLite db, staticfiles and
+# media are written inside ./src at runtime. Back up ./src/db.sqlite3 and ./src/media.
+#
+# Evaluation config: DEBUG=True is intentional for this LAN HTTP trial — with
+# DEBUG=False upstream forces mandatory email verification (needs SMTP/Brevo)
+# and HTTPS redirects/secure cookies, which break plain-HTTP LAN access. Keep
+# this instance LAN/VPN-only; flip to DEBUG=False behind HTTPS + email before
+# any internet exposure.
+#
+# First visit: http://192.168.1.4:8098 — demo account via /demo/ (read-only
+# sample data) or Create Account. Seed the demo data once with:
+#   docker compose exec web python manage.py setup_demo_user
+#
+# Keys in the root .env: TRACKMYRUPEE_PORT (8098), TRACKMYRUPEE_SECRET_KEY
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    image: omkarpathak27/trackmyrupee:sha-f022225
+    container_name: trackmyrupee
+    user: "1000:1000"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["gunicorn", "--workers", "1", "--threads", "8", "--timeout", "60", "--keep-alive", "5", "--max-requests", "5000", "--max-requests-jitter", "250", "--bind", "0.0.0.0:8000", "finance_tracker.wsgi:application"]
+    environment:
+      TZ: Asia/Kolkata
+      SECRET_KEY: ${TRACKMYRUPEE_SECRET_KEY:?set TRACKMYRUPEE_SECRET_KEY in root .env}
+      DEBUG: "True"
+      LOG_LEVEL: "WARNING"
+      USE_SQLITE: "True"
+      ALLOWED_HOSTS: "192.168.1.4,localhost,127.0.0.1,trackmyrupee"
+      CSRF_TRUSTED_ORIGINS: "http://192.168.1.4:8098,http://localhost:8098"
+      SITE_URL: "http://192.168.1.4:8098"
+    ports:
+      - "${TRACKMYRUPEE_PORT:-8098}:8000"
+    volumes:
+      - ./src:/app
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/venv/bin/python -c \"import urllib.request; req = urllib.request.Request('http://127.0.0.1:8000/health/', headers={'X-Forwarded-Proto': 'https'}); urllib.request.urlopen(req, timeout=3)\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=false"
+    logging: *default-logging
+    networks:
+      - homelab
+
+networks:
+  homelab:
+    external: true
